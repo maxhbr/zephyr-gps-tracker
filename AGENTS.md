@@ -1,80 +1,44 @@
-# Repository Guidelines
+# Agent environment: mysbx sandbox, no serial access
 
-Zephyr-based car tracker for the NXP FRDM-MCXN947. The app records GNSS
-position, UTC, speed and fix quality at 1 Hz, writes timestamped samples
-to a 7 MiB external NOR journal (8 MiB part), and exports the trip over
-USB. Later: a XIAO nRF52840 Meshtastic coprocessor. Read `README.md` for
-the goal and `docs/BRAINSTORMING.2.md` for hardware pins, wiring plans,
-the record format and the firmware/validation plan.
+Work on this repository is often executed by a coding agent inside a
+mysbx sandbox (backend: bubblewrap on host p14, multiplexer herdr).
+The sandbox matters for one thing above all: **the agent has no USB
+and no serial access to the board.**
 
-## Layout
+## What that means
 
-- `app/` — the Zephyr application (`CMakeLists.txt`, `prj.conf`, `src/`,
-  `west.yml`). Currently an empty skeleton.
-- `app/west.yml` — pins Zephyr (currently **v4.3.0**).
-- `flake.nix` — build/flash/fetch-zephyr-sdk nix apps.
-- `scripts/` — `build.sh` (sandbox build), `flash.sh` (host),
-  `fetch-zephyr-sdk.sh` (one-time SDK assembly), `zephyr-env.sh`
-  (shell env for bare shells).
-- `docs/` — brainstorming notes (hardware options, wiring, test drive
-  plan).
-- `_v1/` — submodule pinning the pre-rewrite state. Do not modify.
+- The FRDM-MCXN947 is attached to the **host** (p14). The sandbox has
+  an empty/unshared device view by design — no `/dev/ttyACM*`, no
+  debug probes, no SWD.
+- Everything up to the physical probe works sandbox-side and is the
+  agent's job: `just build` / `scripts/build.sh` (the Zephyr toolchain
+  runs fine here), `just pack` (the CMSIS pack fetch is a plain
+  HTTPS download), editing code, running `west`.
+- Everything past the physical probe is the **human's job**, run from
+  the host: `just flash` (`scripts/flash.sh`, pyocd over the onboard
+  MCU-Link) and the console (`tio /dev/ttyACM0`, 115200 8N1). The
+  agent cannot run these and must not try — pyocd inside the sandbox
+  ends at "Waiting for a debug probe to be connected...", which is the
+  expected verification boundary, not a bug.
 
-## Build, flash, debug
+## How the agent should verify flash-related work
 
-Builds run inside the mysbx sandbox; the board is attached to the host,
-which the sandbox cannot reach (no USB devices by design).
+Verify up to that boundary: the build completes, the pack is present
+and checksum-valid, `west flash` reaches the pyocd probe wait with
+the pack-resolved `mcxn947` target. Then hand the hardware step to
+the human ("run `just flash` on the host and report what the console
+shows") instead of claiming success or retrying.
 
-- `nix run .#build` (or `scripts/build.sh`) — sandbox: west build for
-  `frdm_mcxn947/mcxn947/cpu0` into `build/zephyr/zephyr.elf`.
-- `nix run .#flash` (or `scripts/flash.sh`) — host: `west flash`, runner
-  **pyocd** (over the onboard MCU-Link CMSIS-DAP, factory firmware).
-  LinkServer (Zephyr's board default) is NXP-proprietary, not in nixpkgs
-  and only distributed through NXP's installer — pyocd replaces it. It
-  needs the MCXN947 CMSIS Device Family Pack (`nix run
-  .#fetch-mcxn-pack` / `just pack`, one-time) for the `mcxn947` target.
-  `FLASH_RUNNER=jlink` (J23 SWD header, J19 short) and
-  `FLASH_RUNNER=linkserver` (manual install) are alternatives;
-  `scripts/flash.sh --tio` then connects the console
-  (J17 USB → `/dev/ttyACM0`, 115200 8N1).
-- `nix run .#fetch-zephyr-sdk` — one-time, assembles the Zephyr SDK
-  into `~/.local/share/zephyr-sdk/0.17.4` (persisted via state-dirs).
-- `nix develop` — dev shell with west, cmake, ninja, clang toolchain.
+## Persistence context (mysbx)
 
-Environment notes:
-- The workspace lives at the repo root (`.west/`, `zephyr/`, `modules/`;
-  all git-ignored). `west init -l app && west update` from the repo root
-  is the one-time bootstrap.
-- A build dir configured somewhere else poisons later builds here (the
-  SDK path mismatch). `scripts/build.sh` detects it and does a pristine
-  rebuild; `--pristine` forces one.
-- CPU1 is not standalone — do not build `frdm_mcxn947/mcxn947/cpu1` for
-  this app (see the board docs).
-- Internal flash layout (default CPU0 defconfig): an mcuboot boot region
-  (80 KiB) plus two image slots (984 KiB each); CPU0 runs from internal
-  flash. The onboard NOR is a separate FlexSPI device, disabled by
-  default, and is for the journal (via overlay, later) — not booted
-  from (no QSPI variant).
-
-## Coding conventions
-
-- C (not C++) for the POC; keep board-specific nodes in overlays, and
-  resolve them through aliases.
-- Keep the GNSS, motion, tracker state machine, journal, power and
-  export modules separate (see docs/BRAINSTORMING.2.md); keep test
-  doubles behind a mock transport.
-- Bump the Zephyr pin by editing `app/west.yml`, then `west update`.
-
-## First POC (the current milestone)
-
-1. Boot MCXN947 CPU0 and capture raw NMEA — confirm 1 Hz position,
-   speed, fix quality and timestamps (Zephyr GNSS sample).
-2. Verify flash geometry and partition boundaries; log continuously
-   across a sector rotation; interrupt power at different points and
-   check sequence continuity on reboot.
-3. Add the BMI160, validate orientation, implement thresholds and trip
-   boundaries.
-4. USB export; check interrupted exports, duplicate handling, journal
-   wrap and full storage.
-
-See docs/BRAINSTORMING.2.md "Firmware and validation plan" for details.
+- The repository is the host's live checkout, bound read-write: every
+  commit is host state immediately. Finish work by committing.
+- Only host-backed binds survive the sandbox's exit: the repo, its
+  worktrees sibling, and the configured state directories — here
+  `~/.local/share/zephyr-sdk` (the assembled Zephyr SDK and the
+  MCXN947 CMSIS pack) and the caches under `~/.cache/zephyr`. Both
+  resolve to the same `$HOME`-relative path sandbox-side and
+  host-side, so the pack fetched here is the one `just flash` uses
+  there.
+- Everything else in the sandbox home is a tmpfs that dies with the
+  run; scratch files are not a place to leave results.
