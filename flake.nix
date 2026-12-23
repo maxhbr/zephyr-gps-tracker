@@ -84,7 +84,7 @@
 
       # Console helper for host-side debugging (115200 8N1 on the board's
       # J17 USB-C UART link, typically /dev/ttyACM0). west is needed for
-      # `west flash`; the SDK itself is not (the hex is already built).
+      # `west flash`; the SDK itself is not (the image is already built).
       flashTools =
         pkgs:
         shell pkgs

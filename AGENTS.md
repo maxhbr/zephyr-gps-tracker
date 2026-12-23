@@ -26,7 +26,7 @@ Builds run inside the mysbx sandbox; the board is attached to the host,
 which the sandbox cannot reach (no USB devices by design).
 
 - `nix run .#build` (or `scripts/build.sh`) — sandbox: west build for
-  `frdm_mcxn947/mcxn947/cpu0` into `build/zephyr/zephyr.hex`.
+  `frdm_mcxn947/mcxn947/cpu0` into `build/zephyr/zephyr.elf`.
 - `nix run .#flash` (or `scripts/flash.sh`) — host: `west flash`,
   default runner `linkserver` (onboard MCU-Link, factory firmware).
   `FLASH_RUNNER=pyocd` and `-r jlink` (J23 SWD header, J19 short) are

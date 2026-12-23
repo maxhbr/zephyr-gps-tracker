@@ -30,7 +30,7 @@ nix run .#fetch-zephyr-sdk
 # builds (default app target: frdm_mcxn947/mcxn947/cpu0)
 nix run .#build              # or: scripts/build.sh
 
-# flash from the host, after build/zephyr/zephyr.hex exists
+# flash from the host, after build/zephyr/zephyr.elf exists
 nix run .#flash              # or: scripts/flash.sh
 ```
 

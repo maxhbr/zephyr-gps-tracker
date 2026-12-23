@@ -9,7 +9,7 @@
 # running from internal flash; CPU1 is not standalone — see the board
 # docs before touching it).
 #
-# Output: build/zephyr/zephyr.hex (flash from the host with
+# Output: build/zephyr/zephyr.elf (flash from the host with
 # scripts/flash.sh — the sandbox cannot see the board).
 set -euo pipefail
 
@@ -81,5 +81,5 @@ if [[ $PRISTINE -eq 1 ]]; then
 fi
 
 west build "${EXTRA[@]}" -b frdm_mcxn947/mcxn947/cpu0 -s app -d build
-echo "==> built: build/zephyr/zephyr.hex"
+echo "==> built: build/zephyr/zephyr.elf"
 echo "    flash from the host with: scripts/flash.sh"

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Flash build/zephyr/zephyr.hex to the FRDM-MCXN947 from the HOST.
+# Flash the built image (build/zephyr/zephyr.elf) to the FRDM-MCXN947
+# from the HOST. west reads board and runner configuration from the
+# build directory's runners.yaml — no -b here.
 #
 # The mysbx sandbox cannot reach the board (no USB devices in the
 # sandbox by design) — run this from the host, where the board is
@@ -35,12 +37,13 @@ for arg in "$@"; do
 	esac
 done
 
-# Repo root, the same way build.sh does it — the script may be invoked
-# from a store path or the checkout.
+# Repo root, the same way build.sh does it — find the checkout by
+# shape, then require the built image separately (a checkout without a
+# build is a different problem than no checkout at all).
 repo_root() {
 	local cand
 	for cand in "${REPO_ROOT:-}" "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)" "$PWD"; do
-		if [[ -n "$cand" && -f "$cand/build/zephyr/zephyr.hex" ]]; then
+		if [[ -n "$cand" && -d "$cand/app" && -d "$cand/scripts" ]]; then
 			printf '%s\n' "$cand"
 			return 0
 		fi
@@ -48,11 +51,19 @@ repo_root() {
 	return 1
 }
 if ! REPO_ROOT=$(repo_root); then
-	echo "flash: missing build/zephyr/zephyr.hex (or checkout) under \$REPO_ROOT, script dir or \$PWD" >&2
-	echo "  build first: scripts/build.sh (or nix run .#build)" >&2
+	echo "flash: cannot find the checkout (looked at \$REPO_ROOT, $(dirname "${BASH_SOURCE[0]}")/.., \$PWD)" >&2
+	echo "  run this from the repository root, or set REPO_ROOT" >&2
 	exit 2
 fi
 cd "$REPO_ROOT" || exit 1
+
+# runners.yaml is what west genuinely needs (it names the image file);
+# the elf check is the sanity proxy for a completed build.
+if [[ ! -f build/zephyr/runners.yaml || ! -f build/zephyr/zephyr.elf ]]; then
+	echo "flash: no built image (build/zephyr/runners.yaml or zephyr.elf missing) in $REPO_ROOT" >&2
+	echo "  build first: scripts/build.sh (or nix run .#build)" >&2
+	exit 2
+fi
 
 if ! command -v west >/dev/null 2>&1; then
 	echo "flash: west not found on the host" >&2
@@ -60,13 +71,16 @@ if ! command -v west >/dev/null 2>&1; then
 	exit 3
 fi
 
+# `west flash` takes no -b: the board and runner args are recorded by the
+# build in build/CMakeCache.txt and build/zephyr/runners.yaml.
 RUNNER="${FLASH_RUNNER:-}"
 
-echo "==> west flash -b frdm_mcxn947/mcxn947/cpu0 [-r $RUNNER]"
 if [[ -n "$RUNNER" ]]; then
-	west flash -b frdm_mcxn947/mcxn947/cpu0 -d build -r "$RUNNER"
+	echo "==> west flash -d build -r $RUNNER"
+	west flash -d build -r "$RUNNER"
 else
-	west flash -b frdm_mcxn947/mcxn947/cpu0 -d build
+	echo "==> west flash -d build"
+	west flash -d build
 fi
 
 echo "==> done."
