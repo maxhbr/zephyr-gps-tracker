@@ -67,9 +67,7 @@ if [[ -f build/CMakeCache.txt ]]; then
 		echo "==> build dir was configured with ZEPHYR_SDK_INSTALL_DIR=$cached_sdk"
 		echo "    but this shell uses $ZEPHYR_SDK_INSTALL_DIR: pristine rebuild"
 		PRISTINE=1
-	fi
-	if ! grep -q "^ZEPHYR_SDK_INSTALL_DIR:INTERNAL=${ZEPHYR_SDK_INSTALL_DIR}$" build/CMakeCache.txt \
-		&& [[ -z "${cached_sdk:-}" ]]; then
+	elif [[ -z "${cached_sdk:-}" ]]; then
 		echo "==> build dir has no usable SDK pin: pristine rebuild"
 		PRISTINE=1
 	fi
