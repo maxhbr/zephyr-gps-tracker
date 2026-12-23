@@ -27,10 +27,15 @@ which the sandbox cannot reach (no USB devices by design).
 
 - `nix run .#build` (or `scripts/build.sh`) — sandbox: west build for
   `frdm_mcxn947/mcxn947/cpu0` into `build/zephyr/zephyr.elf`.
-- `nix run .#flash` (or `scripts/flash.sh`) — host: `west flash`,
-  default runner `linkserver` (onboard MCU-Link, factory firmware).
-  `FLASH_RUNNER=pyocd` and `-r jlink` (J23 SWD header, J19 short) are
-  alternatives; `scripts/flash.sh --tio` then connects the console
+- `nix run .#flash` (or `scripts/flash.sh`) — host: `west flash`, runner
+  **pyocd** (over the onboard MCU-Link CMSIS-DAP, factory firmware).
+  LinkServer (Zephyr's board default) is NXP-proprietary, not in nixpkgs
+  and only distributed through NXP's installer — pyocd replaces it. It
+  needs the MCXN947 CMSIS Device Family Pack (`nix run
+  .#fetch-mcxn-pack` / `just pack`, one-time) for the `mcxn947` target.
+  `FLASH_RUNNER=jlink` (J23 SWD header, J19 short) and
+  `FLASH_RUNNER=linkserver` (manual install) are alternatives;
+  `scripts/flash.sh --tio` then connects the console
   (J17 USB → `/dev/ttyACM0`, 115200 8N1).
 - `nix run .#fetch-zephyr-sdk` — one-time, assembles the Zephyr SDK
   into `~/.local/share/zephyr-sdk/0.17.4` (persisted via state-dirs).

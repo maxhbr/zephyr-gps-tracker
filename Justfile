@@ -10,6 +10,11 @@ default:
 sdk:
     ./scripts/fetch-zephyr-sdk.sh
 
+# Fetch the MCXN947 CMSIS Device Family Pack (one-time, ~4 MB; pyocd
+# needs it for the flash target)
+pack:
+    ./scripts/fetch-mcxn-pack.sh
+
 # Build the app (frdm_mcxn947/mcxn947/cpu0) into build/zephyr/zephyr.elf
 build *args:
     ./scripts/build.sh {{ args }}
@@ -18,7 +23,8 @@ build *args:
 pristine:
     ./scripts/build.sh --pristine
 
-# Host-side: flash build/ via west (FLASH_RUNNER=pyocd to override)
+# Flash the FRDM-MCXN947 from the host (pyocd over the onboard MCU-Link
+# CMSIS-DAP probe; needs the CMSIS pack from `just pack`)
 flash *args:
     ./scripts/flash.sh {{ args }}
 

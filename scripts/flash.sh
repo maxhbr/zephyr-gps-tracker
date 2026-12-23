@@ -7,13 +7,20 @@
 # sandbox by design) — run this from the host, where the board is
 # attached.
 #
-# The default runner is Zephyr's linkserver (onboard MCU-Link CMSIS-DAP,
-# factory firmware — nothing to install). Alternatives (board.cmake):
-# pyocd, jlink (external J-Link on the J23 SWD header, J19 short).
+# The default runner is pyocd over the onboard MCU-Link CMSIS-DAP
+# probe (factory firmware — nothing to install). Zephyr's board
+# default linkserver is deliberately NOT used: it is NXP-proprietary,
+# not in nixpkgs and only distributed through NXP's installer.
+# pyocd needs the MCXN947 CMSIS Device Family Pack for the
+# `--target=mcxn947` the board wires up; fetch it once with
+# scripts/fetch-mcxn-pack.sh (the flash path below points pyocd at it
+# via -O, west's pyocd runner passes tool_opt after --target).
 #
-#   scripts/flash.sh            # program + verify + reset
+#   scripts/flash.sh            # program + verify + reset (pyocd)
 #   scripts/flash.sh --tio      # ... then connect the console
-#   FLASH_RUNNER=pyocd scripts/flash.sh   # pick another runner
+#   FLASH_RUNNER=jlink scripts/flash.sh   # external J-Link (J23 SWD
+#                                # header, J19 short) — linkserver also
+#                                # still works when installed manually
 #   nix run .#flash             # same, via the nix app
 #
 # Console: J17 USB cable → /dev/ttyACM0-ish (minicom / tio), 115200 8N1.
@@ -73,14 +80,29 @@ fi
 
 # `west flash` takes no -b: the board and runner args are recorded by the
 # build in build/CMakeCache.txt and build/zephyr/runners.yaml.
+#
+# Default runner: pyocd (see header). FLASH_RUNNER overrides it; with
+# the default, the MCXN947 CMSIS pack is injected via west's pyocd
+# runner tool_opt (-O): the runner appends it after --target, where
+# pyocd accepts --pack.
+PACK_FILE="$HOME/.local/share/zephyr-sdk/mcxn947-dfp/NXP.MCXN947_DFP.17.0.0.pack"
 RUNNER="${FLASH_RUNNER:-}"
 
 if [[ -n "$RUNNER" ]]; then
 	echo "==> west flash -d build -r $RUNNER"
 	west flash -d build -r "$RUNNER"
+elif command -v pyocd >/dev/null 2>&1; then
+	if [[ ! -f "$PACK_FILE" ]]; then
+		echo "flash: MCXN947 CMSIS pack missing ($PACK_FILE)" >&2
+		echo "  fetch it once with: scripts/fetch-mcxn-pack.sh" >&2
+		exit 3
+	fi
+	echo "==> west flash -d build -r pyocd (CMSIS pack: $PACK_FILE)"
+	west flash -d build -r pyocd "-O--pack=$PACK_FILE"
 else
-	echo "==> west flash -d build"
-	west flash -d build
+	echo "flash: pyocd not found on the host" >&2
+	echo "  install pyocd (nixpkgs has it), or set FLASH_RUNNER to another runner" >&2
+	exit 3
 fi
 
 echo "==> done."

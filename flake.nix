@@ -5,11 +5,12 @@
 # flashing host-side:
 #
 #   nix run .#fetch-zephyr-sdk   # one-time: assemble the SDK
+#   nix run .#fetch-mcxn-pack    # one-time: CMSIS pack for pyocd flash
 #   nix run .#build              # west build (default)
-#   nix run .#flash              # host: west flash (MCU-Link linkserver)
+#   nix run .#flash              # host: west flash (pyocd + CMSIS pack)
 #
-# scripts/build.sh / scripts/fetch-zephyr-sdk.sh / scripts/flash.sh
-# are the same entry points, invoked from a checkout.
+# scripts/build.sh / scripts/fetch-zephyr-sdk.sh / scripts/fetch-mcxn-pack.sh
+# / scripts/flash.sh are the same entry points, invoked from a checkout.
 {
   description = "FRDM-MCXN947 (NXP MCX-N947) Zephyr bench for the car tracker";
 
@@ -74,6 +75,8 @@
       # fetch-zephyr-sdk.sh assembles the SDK with curl/tar and patchelfs
       # the prebuilt binaries onto the nix glibc; `nix` itself is taken
       # from the caller's PATH (it must be the nix that owns the store).
+      # fetch-mcxn-pack.sh (same curl+sha256 pattern) is small enough to
+      # share the tool list.
       sdkTools =
         pkgs:
         shell pkgs
@@ -85,14 +88,15 @@
           pkgs.patchelf
         ];
 
-      # Console helper for host-side debugging (115200 8N1 on the board's
-      # J17 USB-C UART link, typically /dev/ttyACM0). west is needed for
-      # `west flash`; the SDK itself is not (the image is already built).
+      # Host-side flashing: west + pyocd (the runner; the MCXN947 CMSIS
+      # pack gives pyocd the target). tio for the console (115200 8N1 on
+      # the board's J17 USB-C link, typically /dev/ttyACM0).
       flashTools =
         pkgs:
         shell pkgs
         ++ [
           (pythonEnv pkgs)
+          pkgs.pyocd
           pkgs.tio
         ];
 
@@ -135,6 +139,12 @@
             name = "fetch-zephyr-sdk";
             runtimeInputs = sdkTools pkgs;
             text = builtins.readFile ./scripts/fetch-zephyr-sdk.sh;
+          };
+
+          fetch-mcxn-pack = mkScript {
+            name = "fetch-mcxn-pack";
+            runtimeInputs = sdkTools pkgs;
+            text = builtins.readFile ./scripts/fetch-mcxn-pack.sh;
           };
         };
     in

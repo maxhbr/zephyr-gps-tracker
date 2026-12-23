@@ -22,21 +22,31 @@ no USB devices by design, so builds run sandbox-side and flashing runs
 host-side.
 
 ```bash
-# one-time in the sandbox: assemble the Zephyr SDK (~350 MB)
-nix run .#fetch-zephyr-sdk
+# one-time in the sandbox: assemble the Zephyr SDK (~350 MB) and fetch
+# the MCXN947 CMSIS pack for the pyocd flash runner (~4 MB)
+just sdk
+just pack
 
 # one-time: fetch the Zephyr workspace (west init -l app && west update)
 
 # builds (default app target: frdm_mcxn947/mcxn947/cpu0)
-nix run .#build              # or: scripts/build.sh
+just build                 # or: scripts/build.sh
 
 # flash from the host, after build/zephyr/zephyr.elf exists
-nix run .#flash              # or: scripts/flash.sh
+just flash                 # or: scripts/flash.sh
 ```
 
 The same scripts are available as `nix run .#build` / `.#flash` /
-`.#fetch-zephyr-sdk`; `.#flash -- --tio` connects the console afterwards
-(J17 USB cable → `/dev/ttyACM0`, 115200 8N1).
+`.#fetch-zephyr-sdk` / `.#fetch-mcxn-pack`; `.#flash -- --tio` connects the
+console afterwards (J17 USB cable → `/dev/ttyACM0`, 115200 8N1).
+
+The flash runner is **pyocd** (already in the embedded dev-env toolset):
+Zephyr's board default linkserver is NXP-proprietary, not in nixpkgs and
+only distributed through NXP's installer. pyocd drives the onboard
+MCU-Link CMSIS-DAP probe with the factory firmware and resolves the
+`mcxn947` target from the CMSIS pack that `just pack` fetches.
+`FLASH_RUNNER=jlink` (external J-Link on the J23 SWD header) and
+`FLASH_RUNNER=linkserver` (when installed manually) remain available.
 
 The app is currently empty — `app/src/main.c` boots, logs a line, and
 sleeps. The first POC (boot CPU0, capture raw NMEA, then log to the NOR
