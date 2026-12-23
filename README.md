@@ -13,3 +13,32 @@ A 7 MiB journal holds about 64 driving hours at 1 Hz, roughly a month of two-hou
 Later, a XIAO nRF52840 with Wio-SX1262 can act as a Meshtastic coprocessor once local recording survives resets and power loss. The local recording rate stays independent of how often the radio can send.
 
 See the [first](docs/BRAINSTORMING.md) and [second](docs/BRAINSTORMING.2.md) brainstorming notes for hardware options, wiring plans, the proposed record format, open questions, and the test drive plan.
+
+## Development environment
+
+Zephyr **v4.3.0** (pinned in `app/west.yml`) on the FRDM-MCXN947, built
+in the mysbx sandbox. The board is attached to the host; the sandbox has
+no USB devices by design, so builds run sandbox-side and flashing runs
+host-side.
+
+```bash
+# one-time in the sandbox: assemble the Zephyr SDK (~350 MB)
+nix run .#fetch-zephyr-sdk
+
+# one-time: fetch the Zephyr workspace (west init -l app && west update)
+
+# builds (default app target: frdm_mcxn947/mcxn947/cpu0)
+nix run .#build              # or: scripts/build.sh
+
+# flash from the host, after build/zephyr/zephyr.hex exists
+nix run .#flash              # or: scripts/flash.sh
+```
+
+The same scripts are available as `nix run .#build` / `.#flash` /
+`.#fetch-zephyr-sdk`; `.#flash -- --tio` connects the console afterwards
+(J17 USB cable → `/dev/ttyACM0`, 115200 8N1).
+
+The app is currently empty — `app/src/main.c` boots, logs a line, and
+sleeps. The first POC (boot CPU0, capture raw NMEA, then log to the NOR
+journal and export over USB) builds on this skeleton; see
+[docs/BRAINSTORMING.2.md](docs/BRAINSTORMING.2.md) for the steps.

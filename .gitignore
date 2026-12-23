@@ -1,0 +1,17 @@
+# build outputs
+build/
+build-*/
+builds/
+
+# west workspace lives at repo root (git-ignored)
+/.west/
+/bootloader/
+/modules/
+/tools/
+/zephyr/
+
+# west init helper
+app/.tmp.west.yml
+
+__logs/
+__pycache__/
