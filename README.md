@@ -39,6 +39,10 @@ just flash                 # or: scripts/flash.sh
 # bounded console capture (60 s, then detaches; extra args override —
 # duration first, then device)
 just attach-60s             # or: scripts/attach.sh 10 /dev/ttyACM1
+
+# the full hands-free bench loop: flash, then capture the console
+# bounded and detach automatically
+just flash-console-60s      # or: just flash-console-10s
 ```
 
 The same scripts are available as `nix run .#build` / `.#flash` /

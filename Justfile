@@ -35,9 +35,20 @@ flash *args: pack build
     ./scripts/flash.sh {{ args }}
 
 # Host-side: flash (with the same pack/build prerequisites), then
-# connect the serial console (tio)
+# connect the serial console (tio, interactive — quit: ctrl-t q)
 flash-console: pack build
     ./scripts/flash.sh --tio
+
+# Host-side: flash, then capture the console for a bounded time and
+# detach automatically — the full hands-free bench loop. Extra args
+# (device) forward to attach.sh.
+flash-console-60s *args: pack build
+    ./scripts/flash.sh
+    ./scripts/attach.sh 60 {{ args }}
+
+flash-console-10s *args: pack build
+    ./scripts/flash.sh
+    ./scripts/attach.sh 10 {{ args }}
 
 # Host-side: attach to the serial console for a bounded time, then
 # detach automatically. `attach-60s` is the default look (extra arg:
