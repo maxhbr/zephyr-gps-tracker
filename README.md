@@ -22,17 +22,18 @@ no USB devices by design, so builds run sandbox-side and flashing runs
 host-side.
 
 ```bash
-# one-time in the sandbox: assemble the Zephyr SDK (~350 MB) and fetch
-# the MCXN947 CMSIS pack for the pyocd flash runner (~4 MB)
+# one-time in the sandbox: assemble the Zephyr SDK (~350 MB); the
+# MCXN947 CMSIS pack for the pyocd flash runner is fetched by
+# `just flash` automatically (also available standalone: `just pack`)
 just sdk
-just pack
 
 # one-time: fetch the Zephyr workspace (west init -l app && west update)
 
-# builds (default app target: frdm_mcxn947/mcxn947/cpu0)
+# build (default app target: frdm_mcxn947/mcxn947/cpu0)
 just build                 # or: scripts/build.sh
 
-# flash from the host, after build/zephyr/zephyr.elf exists
+# flash from the host — ensures the CMSIS pack is fetched and the
+# app is built first (both steps skip when already done)
 just flash                 # or: scripts/flash.sh
 ```
 

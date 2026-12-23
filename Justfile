@@ -10,8 +10,12 @@ default:
 sdk:
     ./scripts/fetch-zephyr-sdk.sh
 
-# Fetch the MCXN947 CMSIS Device Family Pack (one-time, ~4 MB; pyocd
-# needs it for the flash target)
+# Fetch the MCXN947 CMSIS Device Family Pack (pyocd needs it for the
+# flash target). The pack lives in ~/.local/share/zephyr-sdk/mcxn947-dfp/,
+# next to the SDK: a mysbx-persisted state dir inside the sandbox, a
+# plain XDG data dir on the host — the same $HOME-relative path in
+# both, so sandbox and host share nothing but agree on the location.
+# Idempotent (checksum-verified skip), so flash depends on it cheaply.
 pack:
     ./scripts/fetch-mcxn-pack.sh
 
@@ -24,12 +28,15 @@ pristine:
     ./scripts/build.sh --pristine
 
 # Flash the FRDM-MCXN947 from the host (pyocd over the onboard MCU-Link
-# CMSIS-DAP probe; needs the CMSIS pack from `just pack`)
-flash *args:
+# CMSIS-DAP probe). Ensures the CMSIS pack is fetched and the app is
+# built first — both dependencies are idempotent/incremental, so they
+# cost ~nothing when already done and only do work when necessary.
+flash *args: pack build
     ./scripts/flash.sh {{ args }}
 
-# Host-side: flash, then connect the serial console (tio)
-flash-console:
+# Host-side: flash (with the same pack/build prerequisites), then
+# connect the serial console (tio)
+flash-console: pack build
     ./scripts/flash.sh --tio
 
 # Fetch the Zephyr workspace (one-time; idempotent when already initialized)
