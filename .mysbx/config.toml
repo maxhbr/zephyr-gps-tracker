@@ -1,0 +1,14 @@
+multiplexer = "herdr"
+default-agent = "pi"
+# pin the repo to the embedded launcher; plain `mysbx` runs refused (D30)
+profile = "embedded"
+
+# # west/SDK fetches need GitHub (Zephyr SDK comes from GitHub releases).
+# # On bubblewrap, allowlist keys require network = "proxy-only" (E7 pairing):
+# network = "proxy-only"
+# allow-domains = ["github.com", "github.githubusercontent.com", "objects.githubusercontent.com"]
+# If you don't want the egress restriction, leave `network` unset
+# (shared default) — but that network is unfenced.
+
+# persist SDK + build caches across runs, backed by <repo>.mysbx/state/
+state-dirs = [".local/share/zephyr-sdk", ".cache/zephyr"]
