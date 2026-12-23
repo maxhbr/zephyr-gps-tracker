@@ -90,8 +90,18 @@ if [[ "$TIO" == 1 ]]; then
 		echo "flash: tio not found (nix run .#flash provides it)" >&2
 		exit 4
 	fi
-	echo "==> tio /dev/ttyACM0 (115200 8N1; quit: ctrl-t q)"
-	exec tio /dev/ttyACM0
+	# the console enumerates as the first free ttyACM device, which is
+	# usually ttyACM0 but not guaranteed
+	TTY=""
+	for d in /dev/ttyACM*; do
+		[[ -e "$d" ]] && { TTY="$d"; break; }
+	done
+	if [[ -z "$TTY" ]]; then
+		echo "flash: no /dev/ttyACM* device found — connect the J17 USB cable" >&2
+		exit 5
+	fi
+	echo "==> tio $TTY (115200 8N1; quit: ctrl-t q)"
+	exec tio "$TTY"
 fi
 
 echo "    console: J17 USB cable → tio /dev/ttyACM0 (115200 8N1)"

@@ -19,6 +19,9 @@
     { self, nixpkgs, ... }:
     let
       inherit (nixpkgs) lib;
+      # the SDK assembly scripts are x86_64-only (upstream ships no
+      # aarch64 hosttools for the sandbox's split-artifact approach);
+      # aarch64 is kept for evaluation/devShell access only
       systems = [
         "x86_64-linux"
         "aarch64-linux"
