@@ -39,11 +39,15 @@ flash *args: pack build
 flash-console: pack build
     ./scripts/flash.sh --tio
 
-# Host-side: attach to the serial console for 60 s, then detach
-# automatically (extra args: duration first, then device —
-# `just attach-60s 10 /dev/ttyACM1`)
+# Host-side: attach to the serial console for a bounded time, then
+# detach automatically. `attach-60s` is the default look (extra arg:
+# device), `attach-10s` the quick check — both forward any further
+# args (duration first, then device) to the script.
 attach-60s *args:
     ./scripts/attach.sh 60 {{ args }}
+
+attach-10s *args:
+    ./scripts/attach.sh 10 {{ args }}
 
 # Fetch the Zephyr workspace (one-time; idempotent when already initialized)
 west-update:
