@@ -54,9 +54,33 @@ pids=()
 curl -sfL -o "$TMP/minimal.tar.xz"   "$BASE_URL/zephyr-sdk-$SDK_VER"_linux-x86_64_minimal.tar.xz & pids+=($!)
 curl -sfL -o "$TMP/arm.tar.xz"       "$BASE_URL/toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz" & pids+=($!)
 curl -sfL -o "$TMP/hosttools.tar.xz" "$BASE_URL/hosttools_linux-x86_64.tar.xz" & pids+=($!)
+# the release publishes a combined sha256.sum; fetch it too and verify
+# each tarball against it before extraction (supply-chain check for a
+# fetch-and-execute installer)
+curl -sfL -o "$TMP/sha256.sum"       "$BASE_URL/sha256.sum" & pids+=($!)
 for pid in "${pids[@]}"; do
   wait "$pid" || { echo "fetch-zephyr-sdk: download failed (pid $pid)" >&2; exit 1; }
 done
+
+echo "==> verifying checksums"
+# downloads are saved under short local names; check_one maps them to
+# their upstream tarball names for the sha256.sum lookup
+check_one() {
+  local local_name=$1 upstream_name=$2 expected actual
+  expected=$(grep -F "  $upstream_name" "$TMP/sha256.sum" | head -1 | awk '{print $1}')
+  if [[ -z "$expected" ]]; then
+    echo "fetch-zephyr-sdk: no checksum for $upstream_name in sha256.sum" >&2
+    return 1
+  fi
+  actual=$(sha256sum "$TMP/$local_name" | awk '{print $1}')
+  if [[ "$actual" != "$expected" ]]; then
+    echo "fetch-zephyr-sdk: checksum mismatch for $upstream_name" >&2
+    return 1
+  fi
+}
+check_one minimal.tar.xz "zephyr-sdk-${SDK_VER}_linux-x86_64_minimal.tar.xz"
+check_one arm.tar.xz "toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz"
+check_one hosttools.tar.xz "hosttools_linux-x86_64.tar.xz"
 
 echo "==> extracting"
 PATH="$XZBIN:$PATH" tar -xf "$TMP/minimal.tar.xz" -C "$TMP"
