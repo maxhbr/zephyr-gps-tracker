@@ -16,13 +16,23 @@
 # with scripts/fetch-zephyr-sdk.sh). Its prebuilt binaries are glibc-
 # linked against /lib64/ld-linux-x86-64.so.2, which does not exist in
 # the sandbox; fetch-zephyr-sdk.sh patchelfs the interpreter and rpath
-# onto every ELF binary to the nix glibc.
+# onto every ELF binary to the nix glibc. The glibc store path used at
+# assembly time is recorded in .glibc-pin and checked below: the pin is
+# an unrooted nix build path, so a nixpkgs bump plus garbage collection
+# can delete it and break the already-patched binaries.
 #
 # ninja is not in the profile either; add its store path to PATH here
 # (skipped when ninja is already on PATH).
 
 SDK_DIR="$HOME/.local/share/zephyr-sdk/0.17.4"
 MEMO="$SDK_DIR/.python-env"
+
+if [[ -f "$SDK_DIR/.glibc-pin" ]] \
+	&& [[ ! -e "$(cat "$SDK_DIR/.glibc-pin")/lib/ld-linux-x86-64.so.2" ]]; then
+	echo "zephyr-env: the SDK's pinned glibc ($(cat "$SDK_DIR/.glibc-pin")) is gone" >&2
+	echo "  (collected by nix GC?); re-run scripts/fetch-zephyr-sdk.sh" >&2
+	return 1 2>/dev/null || exit 1
+fi
 
 if [[ -z "${PY_ENV_ON_PATH:-}" ]] && ! python3 -c 'import west' >/dev/null 2>&1; then
 	if [[ -f "$MEMO" ]] && [[ -x "$(cat "$MEMO")/bin/python3" ]]; then

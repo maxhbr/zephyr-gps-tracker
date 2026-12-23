@@ -15,54 +15,112 @@
 # (bwrap private /dev, no FHS). We patchelf every ELF binary's
 # interpreter and rpath onto the nix glibc instead.
 #
-# Idempotent: skips what is already assembled.
+# The assembly is atomic: everything is built in a temp dir and only
+# moved into $SDK_DIR (guarded by a completion marker) when complete,
+# so an interrupted run can never leave a half-assembled SDK that
+# later runs treat as "already assembled".
+#
+# Idempotent: skips what is already assembled (marker file present).
 set -euo pipefail
 
 SDK_VER=0.17.4
 SDK_DIR="$HOME/.local/share/zephyr-sdk/$SDK_VER"
+MARKER="$SDK_DIR/.complete"
 BASE_URL="https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$SDK_VER"
 
-if [[ -x "$SDK_DIR/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc" && -d "$SDK_DIR/sysroots" && -f "$SDK_DIR/cmake/Zephyr-sdkConfig.cmake" ]]; then
+if [[ -f "$MARKER" && -x "$SDK_DIR/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc" ]]; then
   echo "zephyr-sdk $SDK_VER already assembled at $SDK_DIR"
   exit 0
 fi
 
-# tools not in the profile (nix eval picks the bin output, skipping the
-# man page outputs)
-XZBIN="$(nix build --no-link --print-out-paths nixpkgs#xz | grep -v -- '-man$' | head -1)/bin"
-FILEBIN="$(nix build --no-link --print-out-paths nixpkgs#file | grep -v -- '-man$' | head -1)/bin"
+# tools not in the profile; select the wanted output explicitly via the
+# ^bin / ^out installable syntax instead of guessing from multi-output
+# prints (nix build prints every output, one per line)
+XZBIN="$(nix build --no-link --print-out-paths 'nixpkgs#xz^bin' | head -1)/bin"
+FILEBIN="$(nix build --no-link --print-out-paths 'nixpkgs#file^out' | head -1)/bin"
 PATCHELF="$(nix eval --raw nixpkgs#patchelf.out)/bin/patchelf"
 GLIBC="$(nix eval --raw nixpkgs#glibc.out)"
 mkdir -p "$HOME/.local/share/zephyr-sdk"
-TMP=$(mktemp -d)
+# stage next to the destination so the final move is a same-filesystem
+# rename (an mv across filesystems silently degrades to a copy)
+TMP=$(mktemp -d "$HOME/.local/share/zephyr-sdk/.stage.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 
 echo "==> fetching SDK components (minimal + arm + hosttools)"
-curl -sL -o "$TMP/minimal.tar.xz"   "$BASE_URL/zephyr-sdk-$SDK_VER"_linux-x86_64_minimal.tar.xz &
-curl -sL -o "$TMP/arm.tar.xz"       "$BASE_URL/toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz" &
-curl -sL -o "$TMP/hosttools.tar.xz" "$BASE_URL/hosttools_linux-x86_64.tar.xz" &
-wait
+# -f: fail on HTTP errors instead of saving the error page as a tarball;
+# statuses are collected per-job (`wait $pid`), a plain `wait` would only
+# report the last job's status.
+pids=()
+curl -sfL -o "$TMP/minimal.tar.xz"   "$BASE_URL/zephyr-sdk-$SDK_VER"_linux-x86_64_minimal.tar.xz & pids+=($!)
+curl -sfL -o "$TMP/arm.tar.xz"       "$BASE_URL/toolchain_linux-x86_64_arm-zephyr-eabi.tar.xz" & pids+=($!)
+curl -sfL -o "$TMP/hosttools.tar.xz" "$BASE_URL/hosttools_linux-x86_64.tar.xz" & pids+=($!)
+for pid in "${pids[@]}"; do
+  wait "$pid" || { echo "fetch-zephyr-sdk: download failed (pid $pid)" >&2; exit 1; }
+done
 
 echo "==> extracting"
 PATH="$XZBIN:$PATH" tar -xf "$TMP/minimal.tar.xz" -C "$TMP"
 PATH="$XZBIN:$PATH" tar -xf "$TMP/arm.tar.xz" -C "$TMP"
-mkdir -p "$SDK_DIR"
-mv "$TMP/zephyr-sdk-$SDK_VER"/* "$SDK_DIR"/
-mv "$TMP/arm-zephyr-eabi" "$SDK_DIR/"
-
-# hosttools: self-extracting installer inside the minimal bundle; run
-# the tarball variant directly instead (same content)
 PATH="$XZBIN:$PATH" tar -xf "$TMP/hosttools.tar.xz" -C "$TMP"
-PATH="$XZBIN:$PATH" sh "$TMP/zephyr-sdk-x86_64-hosttools-standalone-0.10.sh" -y -d "$SDK_DIR" <<< /dev/null 2>/dev/null \
-  || PATH="$FILEBIN:$XZBIN:$PATH" sh "$SDK_DIR/zephyr-sdk-x86_64-hosttools-standalone-0.10.sh" -y -d "$SDK_DIR"
+
+# assemble everything inside the temp dir first; only a complete SDK is
+# moved into place below
+STAGE="$TMP/stage"
+mkdir -p "$STAGE"
+mv "$TMP/zephyr-sdk-$SDK_VER"/* "$STAGE"/
+mv "$TMP/arm-zephyr-eabi" "$STAGE"/
+
+# hosttools: self-extracting installer; the .sh extracted from
+# hosttools.tar.xz is run directly (same content). stdin is /dev/null
+# because the installer prompts despite -y when stdin is a pipe.
+PATH="$FILEBIN:$XZBIN:$PATH" sh "$TMP/zephyr-sdk-x86_64-hosttools-standalone-0.10.sh" -y -d "$STAGE" </dev/null
 
 echo "==> patchelfing ELF binaries (sandbox has no /lib64)"
-find "$SDK_DIR" -type f -perm -u+x -o -type f -name '*.so*' | while read -r f; do
-  if head -c4 "$f" 2>/dev/null | od -An -tx1 | grep -q '7f 45 4c 46'; then
-    "$PATCHELF" --set-interpreter "$GLIBC/lib/ld-linux-x86-64.so.2" \
-                --set-rpath "$GLIBC/lib" "$f" 2>/dev/null || true
+# Set the interpreter only where the ELF has one (detected via
+# --print-interpreter); the rpath is set on everything. Static ELFs
+# with nothing dynamic to patch are skipped, hard failures are counted.
+patch_one() {
+  local f=$1 interp=""
+  if "$PATCHELF" --print-interpreter "$f" >/dev/null 2>&1; then
+    interp="--set-interpreter $GLIBC/lib/ld-linux-x86-64.so.2"
+  elif [[ $("$PATCHELF" --print-needed "$f" 2>/dev/null | wc -l) -eq 0 ]]; then
+    return 0
   fi
-done
+  # word-splitting of $interp is deliberate: it must expand to two
+  # words, or zero when empty
+  "$PATCHELF" $interp --set-rpath "$GLIBC/lib" "$f" >/dev/null 2>&1
+}
+failures=0
+find "$STAGE" \( -type f -perm -u+x -o -type f -name '*.so*' \) -print0 >"$TMP/files0"
+while IFS= read -r -d '' f; do
+  if head -c4 "$f" 2>/dev/null | od -An -tx1 | grep -q '7f 45 4c 46'; then
+    if ! patch_one "$f"; then
+      echo "fetch-zephyr-sdk: patchelf failed on $f" >&2
+      failures=$((failures + 1))
+    fi
+  fi
+done <"$TMP/files0"
+if [[ $failures -gt 0 ]]; then
+  echo "fetch-zephyr-sdk: $failures ELF binaries failed to patchelf" >&2
+  exit 1
+fi
+
+# record the glibc the SDK is pinned to (a nixpkgs bump + GC of the old
+# glibc breaks the already-patched binaries; zephyr-env.sh checks this)
+echo "$GLIBC" >"$STAGE/.glibc-pin"
+
+echo "==> moving into place: $SDK_DIR"
+# swap instead of rm-then-mv to keep the window without an SDK minimal
+rm -rf "$SDK_DIR.old"
+if [[ -d "$SDK_DIR" ]]; then
+  mv "$SDK_DIR" "$SDK_DIR.old"
+fi
+mv "$STAGE" "$SDK_DIR"
+rm -rf "$SDK_DIR.old"
+
+# only mark complete after the smoke test passes
+"$SDK_DIR/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc" --version >/dev/null
+touch "$MARKER"
 
 echo "==> done: $SDK_DIR"
 "$SDK_DIR/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc" --version | head -1
