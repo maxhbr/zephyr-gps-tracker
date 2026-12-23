@@ -6,9 +6,9 @@
 #
 # Console: J17 USB cable → /dev/ttyACM0-ish, 115200 8N1.
 #
-#   scripts/attach.sh                  # /dev/ttyACM0, 60 s
-#   scripts/attach.sh /dev/ttyACM1     # another device
-#   scripts/attach.sh "" 10             # another duration (s)
+#   scripts/attach.sh                  # 60 s on /dev/ttyACM0
+#   scripts/attach.sh 10               # 10 s
+#   scripts/attach.sh 10 /dev/ttyACM1  # 10 s on another device
 #
 # Detaching early is still ctrl-t q. The timer sends tio a SIGTERM,
 # which it handles by restoring the terminal state cleanly.
@@ -27,20 +27,21 @@ case "${1:-}" in
 		;;
 esac
 
-DEV="${1:-/dev/ttyACM0}"
-DUR="${2:-60}"
+DUR="${1:-60}"
+DEV="${2:-/dev/ttyACM0}"
+[[ -z "$DUR" ]] && DUR=60
+[[ -z "$DEV" ]] && DEV=/dev/ttyACM0
 
 usage() {
-	echo "usage: scripts/attach.sh [device (/dev/ttyACM0)] [seconds (60)]" >&2
+	echo "usage: scripts/attach.sh [seconds (60)] [device (/dev/ttyACM0)]" >&2
 	exit 2
 }
 
+[[ "$DUR" =~ ^[1-9][0-9]*$ ]] || usage
 case "$DEV" in
-	"") DEV="/dev/ttyACM0" ;;
 	/dev/*) ;;
 	*) usage ;;
 esac
-[[ "$DUR" =~ ^[1-9][0-9]*$ ]] || usage
 
 if ! command -v tio >/dev/null 2>&1; then
 	echo "attach: tio not found on the host" >&2

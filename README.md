@@ -36,9 +36,9 @@ just build                 # or: scripts/build.sh
 # app is built first (both steps skip when already done)
 just flash                 # or: scripts/flash.sh
 
-# bounded console capture (60 s, then detaches; first arg overrides
-# the /dev/ttyACM0 default, second the duration)
-just attach-60s             # or: scripts/attach.sh /dev/ttyACM1 30
+# bounded console capture (60 s, then detaches; extra args override —
+# duration first, then device)
+just attach-60s             # or: scripts/attach.sh 10 /dev/ttyACM1
 ```
 
 The same scripts are available as `nix run .#build` / `.#flash` /
