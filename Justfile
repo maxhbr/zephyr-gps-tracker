@@ -2,6 +2,13 @@
 # scripts/ own the logic; these recipes only dispatch to them (and to
 # the nix apps, which wrap the same scripts). Builds run sandbox-side,
 # flashing runs host-side — see README.md "Development environment".
+#
+# Interesting recipes (build, flash, the flash-console-* and attach-*
+# loops) log their full stdout/stderr to __logs/<timestamp>-<recipe>.log
+# via scripts/log-run.sh, so a bench run leaves a durable record of what
+# happened — including what pyocd and the board printed. Every log ends
+# with a final "-- END --" line: a log without it was cut short (crash,
+# kill -9, power loss), one with it is complete.
 
 default:
     @just --list
@@ -21,18 +28,18 @@ pack:
 
 # Build the app (frdm_mcxn947/mcxn947/cpu0) into build/zephyr/zephyr.elf
 build *args:
-    ./scripts/build.sh {{ args }}
+    ./scripts/log-run.sh just-build ./scripts/build.sh {{ args }}
 
 # Force a clean configure
 pristine:
-    ./scripts/build.sh --pristine
+    ./scripts/log-run.sh just-pristine ./scripts/build.sh --pristine
 
 # Flash the FRDM-MCXN947 from the host (pyocd over the onboard MCU-Link
 # CMSIS-DAP probe). Ensures the CMSIS pack is fetched and the app is
 # built first — both dependencies are idempotent/incremental, so they
 # cost ~nothing when already done and only do work when necessary.
 flash *args: pack build
-    ./scripts/flash.sh {{ args }}
+    ./scripts/log-run.sh just-flash ./scripts/flash.sh {{ args }}
 
 # Host-side: flash (with the same pack/build prerequisites), then
 # connect the serial console (tio, interactive — quit: ctrl-t q)
@@ -44,21 +51,21 @@ flash-console: pack build
 # (device) forward to attach.sh.
 flash-console-60s *args: pack build
     ./scripts/flash.sh
-    ./scripts/attach.sh 60 {{ args }}
+    ./scripts/log-run.sh just-flash-console-60s ./scripts/attach.sh 60 {{ args }}
 
 flash-console-10s *args: pack build
     ./scripts/flash.sh
-    ./scripts/attach.sh 10 {{ args }}
+    ./scripts/log-run.sh just-flash-console-10s ./scripts/attach.sh 10 {{ args }}
 
 # Host-side: attach to the serial console for a bounded time, then
 # detach automatically. `attach-60s` is the default look (extra arg:
 # device), `attach-10s` the quick check — both forward any further
 # args (duration first, then device) to the script.
 attach-60s *args:
-    ./scripts/attach.sh 60 {{ args }}
+    ./scripts/log-run.sh just-attach-60s ./scripts/attach.sh 60 {{ args }}
 
 attach-10s *args:
-    ./scripts/attach.sh 10 {{ args }}
+    ./scripts/log-run.sh just-attach-10s ./scripts/attach.sh 10 {{ args }}
 
 # Fetch the Zephyr workspace (one-time; idempotent when already initialized)
 west-update:

@@ -45,6 +45,14 @@ just attach-60s             # or: scripts/attach.sh 10 /dev/ttyACM1
 just flash-console-60s      # or: just flash-console-10s
 ```
 
+Every `just build` / `just flash` / `flash-console-*` / `attach-*` run
+mirrors its full stdout/stderr into `__logs/<timestamp>-<recipe>.log`
+(git-ignored) — the terminal output stays live, the log is the durable
+record of what the toolchain, pyocd and the board printed. Each log ends
+with `-- END --`: a log without that line was cut short (crash, kill,
+power loss), a log with it is complete; the `-- rc=N` line above it
+carries the command's exit status.
+
 The same scripts are available as `nix run .#build` / `.#flash` /
 `.#fetch-zephyr-sdk` / `.#fetch-mcxn-pack` / `.#attach`; `.#flash -- --tio`
 connects the console afterwards (J17 USB cable → `/dev/ttyACM0`, 115200 8N1).
