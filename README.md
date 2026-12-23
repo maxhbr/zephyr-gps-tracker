@@ -35,11 +35,15 @@ just build                 # or: scripts/build.sh
 # flash from the host — ensures the CMSIS pack is fetched and the
 # app is built first (both steps skip when already done)
 just flash                 # or: scripts/flash.sh
+
+# bounded console capture (60 s, then detaches; first arg overrides
+# the /dev/ttyACM0 default, second the duration)
+just attach-60s             # or: scripts/attach.sh /dev/ttyACM1 30
 ```
 
 The same scripts are available as `nix run .#build` / `.#flash` /
-`.#fetch-zephyr-sdk` / `.#fetch-mcxn-pack`; `.#flash -- --tio` connects the
-console afterwards (J17 USB cable → `/dev/ttyACM0`, 115200 8N1).
+`.#fetch-zephyr-sdk` / `.#fetch-mcxn-pack` / `.#attach`; `.#flash -- --tio`
+connects the console afterwards (J17 USB cable → `/dev/ttyACM0`, 115200 8N1).
 
 The flash runner is **pyocd** (already in the embedded dev-env toolset):
 Zephyr's board default linkserver is NXP-proprietary, not in nixpkgs and

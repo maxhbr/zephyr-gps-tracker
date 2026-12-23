@@ -90,7 +90,8 @@
 
       # Host-side flashing: west + pyocd (the runner; the MCXN947 CMSIS
       # pack gives pyocd the target). tio for the console (115200 8N1 on
-      # the board's J17 USB-C link, typically /dev/ttyACM0).
+      # the board's J17 USB-C link, typically /dev/ttyACM0) and
+      # coreutils for `timeout` in attach.sh (bounded console capture).
       flashTools =
         pkgs:
         shell pkgs
@@ -145,6 +146,12 @@
             name = "fetch-mcxn-pack";
             runtimeInputs = sdkTools pkgs;
             text = builtins.readFile ./scripts/fetch-mcxn-pack.sh;
+          };
+
+          attach = mkScript {
+            name = "attach";
+            runtimeInputs = flashTools pkgs;
+            text = builtins.readFile ./scripts/attach.sh;
           };
         };
     in
